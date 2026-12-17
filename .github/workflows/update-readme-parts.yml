@@ -1,0 +1,45 @@
+name: Update README from chunks
+
+on:
+  workflow_dispatch
+
+permissions:
+  contents: write
+
+jobs:
+  assemble-readme:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout dev branch
+        uses: actions/checkout@v4
+        with:
+          ref: dev
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Assemble and validate README
+        run: |
+          set -euo pipefail
+          cat README_part1.md README_part2.md README_part3.md README_part4.md > README.md
+          python3 - <<'PY'
+          from pathlib import Path
+          data = Path('README.md').read_bytes()
+          assert data.startswith(b'# LUFFY Development Repository')
+          assert data.rstrip().endswith(b'4. Update this README when TODOs are completed')
+          bullet_count = data.count(b'- [ ] **')
+          assert bullet_count == 215, f'expected 215 TODO bullets, got {bullet_count}'
+          print(f'assembled README: {len(data)} bytes, {bullet_count} bullets')
+          PY
+
+      - name: Commit assembled README and remove chunks
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md
+          git rm -q README_part1.md README_part2.md README_part3.md README_part4.md
+          if git diff --cached --quiet; then
+            echo "No README changes to commit"
+          else
+            git commit -m "docs: assemble complete TODO list from chunks"
+            git push origin dev
+          fi
